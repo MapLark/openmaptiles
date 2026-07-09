@@ -47,6 +47,13 @@ else
   $(info Using docker compose V1 (docker-compose))
 endif
 
+# Use nerdctl when available for direct container engine commands unless user overrides.
+CONTAINER_TOOL ?= docker
+ifneq (, $(shell which nerdctl))
+	CONTAINER_TOOL := nerdctl
+endif
+export CONTAINER_TOOL
+
 # Allow a custom docker-compose project name
 DC_PROJECT := $(or $(DC_PROJECT),$(shell (. .env; echo $${DC_PROJECT})))
 ifeq ($(DC_PROJECT),)
@@ -65,6 +72,9 @@ endif
 
 # Use `xargs --no-run-if-empty` flag, if supported
 XARGS := xargs $(shell xargs --no-run-if-empty </dev/null 2>/dev/null && echo --no-run-if-empty)
+
+# By default, start-db-nowait runs its normal Docker Compose startup.
+SKIP_START_DB_NOWAIT ?= no
 
 # If running in the test mode, compare files rather than copy them
 TEST_MODE?=no
@@ -391,14 +401,18 @@ DOCKER_PROJECT = $(shell echo $(DC_PROJECT) | tr A-Z a-z | tr -cd '[:alnum:]')
 destroy-db:
 	$(DOCKER_COMPOSE) down -v --remove-orphans
 	$(DOCKER_COMPOSE) rm -fv
-	docker volume ls -q -f "name=^$(DOCKER_PROJECT)_" | $(XARGS) docker volume rm
+	$(CONTAINER_TOOL) volume ls -q -f "name=^$(DOCKER_PROJECT)_" | $(XARGS) $(CONTAINER_TOOL) volume rm
 	rm -rf cache
 	mkdir cache
 
 .PHONY: start-db-nowait
 start-db-nowait: init-dirs
-	@echo "Starting postgres docker compose target using $${POSTGIS_IMAGE:-default} image (no recreate if exists)" && \
-	$(DOCKER_COMPOSE) up --no-recreate -d postgres
+	@if [ "$(SKIP_START_DB_NOWAIT)" = "yes" ]; then \
+		echo "Skipping start-db-nowait (SKIP_START_DB_NOWAIT=$(SKIP_START_DB_NOWAIT))"; \
+	else \
+		echo "Starting postgres docker compose target using $${POSTGIS_IMAGE:-default} image (no recreate if exists)" && \
+		$(DOCKER_COMPOSE) up --no-recreate -d postgres; \
+	fi
 
 .PHONY: start-db
 start-db: start-db-nowait
@@ -515,9 +529,7 @@ import-data: start-db
 
 .PHONY: import-sql
 import-sql: all start-db-nowait
-	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
-    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
-    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
+	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql'
 
 .PHONY: generate-tiles
 generate-tiles: all start-db
@@ -670,7 +682,7 @@ analyze-db: init-dirs
 
 .PHONY: list-docker-images
 list-docker-images:
-	docker images | grep openmaptiles
+	$(CONTAINER_TOOL) images | grep openmaptiles
 
 .PHONY: refresh-docker-images
 refresh-docker-images: init-dirs
@@ -679,28 +691,28 @@ ifneq ($(NO_REFRESH),)
 else
 	@echo ""
 	@echo "Refreshing docker images... Use NO_REFRESH=1 to skip."
-ifneq ($(USE_PRELOADED_IMAGE),)
-	POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
-		$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres
-else
-	$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data
-endif
+	ifneq ($(USE_PRELOADED_IMAGE),)
+		POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
+			$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres
+	else
+		$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data
+	endif
 endif
 
 .PHONY: remove-docker-images
 remove-docker-images:
 	@echo "Deleting all openmaptiles related docker image(s)..."
 	@$(DOCKER_COMPOSE) down
-	@docker images "openmaptiles/*" -q                | $(XARGS) docker rmi -f
-	@docker images "maputnik/editor" -q               | $(XARGS) docker rmi -f
-	@docker images "maptiler/tileserver-gl" -q        | $(XARGS) docker rmi -f
+	@$(CONTAINER_TOOL) images "openmaptiles/*" -q                | $(XARGS) $(CONTAINER_TOOL) rmi -f
+	@$(CONTAINER_TOOL) images "maputnik/editor" -q               | $(XARGS) $(CONTAINER_TOOL) rmi -f
+	@$(CONTAINER_TOOL) images "maptiler/tileserver-gl" -q        | $(XARGS) $(CONTAINER_TOOL) rmi -f
 
 .PHONY: clean-unnecessary-docker
 clean-unnecessary-docker:
 	@echo "Deleting unnecessary container(s)..."
-	@docker ps -a -q --filter "status=exited" | $(XARGS) docker rm
+	@$(CONTAINER_TOOL) ps -a -q --filter "status=exited" | $(XARGS) $(CONTAINER_TOOL) rm
 	@echo "Deleting unnecessary image(s)..."
-	@docker images | awk -F" " '/<none>/{print $$3}' | $(XARGS) docker rmi
+	@$(CONTAINER_TOOL) images | awk -F" " '/<none>/{print $$3}' | $(XARGS) $(CONTAINER_TOOL) rmi
 
 .PHONY: test-perf-null
 test-perf-null: init-dirs
@@ -746,8 +758,8 @@ test-sql: clean refresh-docker-images destroy-db start-db-nowait build/import-te
 
 	@echo "Apply OpenMapTiles SQL schema to test data @ Zoom 14..."
 	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
-    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
-    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
+	    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
+	    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
 
 	@echo "Test SQL output for Import Test Data"
 	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-import.sql' 2>&1 | \

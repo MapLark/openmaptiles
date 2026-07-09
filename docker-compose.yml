@@ -7,6 +7,9 @@ volumes:
 networks:
   postgres:
     driver: bridge
+  shared:
+    external: true
+    name: osm_shared_net
 
 services:
 
@@ -33,6 +36,7 @@ services:
     env_file: .env
     networks:
       - postgres
+      - shared
 
   openmaptiles-tools: &openmaptiles-tools
     image: "${OPENMAPTILES_TOOLS_IMAGE:-openmaptiles/openmaptiles-tools}:${TOOLS_VERSION}"
@@ -63,6 +67,8 @@ services:
       MBTILES_FILE: ${MBTILES_FILE}
     networks:
       - postgres
+      - shared
+
     volumes:
       - .:/tileset
       - ./data:/import
@@ -84,6 +90,7 @@ services:
       - ./build/openmaptiles.tm2source:/tm2source
     networks:
       - postgres
+      - shared
     env_file: .env
     environment:
       MBTILES_NAME: ${MBTILES_FILE}
@@ -101,6 +108,7 @@ services:
       - ./build/openmaptiles.tm2source:/tm2source
     networks:
       - postgres
+      - shared
     env_file: .env
     environment:
       MBTILES_NAME: ${MBTILES_FILE}
@@ -123,6 +131,7 @@ services:
       TILESET_FILE: ${TILESET_FILE}
     networks:
       - postgres
+      - shared
     ports:
       - "${PPORT:-8090}:${PPORT:-8090}"
     volumes:
