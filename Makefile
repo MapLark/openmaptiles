@@ -8,6 +8,14 @@ SHELL         = /bin/bash
 
 # Layers definition and meta data
 TILESET_FILE := $(or $(TILESET_FILE),$(shell (. .env; echo $${TILESET_FILE})),openmaptiles.yaml)
+TOOLS_VERSION := $(or $(TOOLS_VERSION),$(shell (. .env; echo $${TOOLS_VERSION})),latest)
+
+TOOLS_VERSION_PARTS := $(words $(subst ., ,$(TOOLS_VERSION)))
+ifeq ($(TOOLS_VERSION_PARTS),2)
+	OPENMAPTILES_TOOLS_GIT_REF_DEFAULT := v$(TOOLS_VERSION).0
+else
+	OPENMAPTILES_TOOLS_GIT_REF_DEFAULT := v$(TOOLS_VERSION)
+endif
 
 # Options to run with docker and docker-compose - ensure the container is destroyed on exit
 # Containers run as the current user rather than root (so that created files are not root-owned)
@@ -25,15 +33,26 @@ export TPORT
 STYLE_FILE := build/style/style.json
 STYLE_HEADER_FILE := style/style-header.json
 
-# Support newer `docker compose` syntax in addition to `docker-compose`
-
-ifeq (, $(shell which docker-compose))
+ifneq (, $(shell which nerdctl))
+  DOCKER_COMPOSE_COMMAND := nerdctl compose
+	CONTAINER_BUILD_COMMAND := nerdctl build
+  $(info Using containerd compose (nerdctl compose))
+else ifeq (, $(shell which docker-compose))
   DOCKER_COMPOSE_COMMAND := docker compose
+	CONTAINER_BUILD_COMMAND := docker build
   $(info Using docker compose V2 (docker compose))
 else
   DOCKER_COMPOSE_COMMAND := docker-compose
+	CONTAINER_BUILD_COMMAND := docker build
   $(info Using docker compose V1 (docker-compose))
 endif
+
+# Use nerdctl when available for direct container engine commands unless user overrides.
+CONTAINER_TOOL ?= docker
+ifneq (, $(shell which nerdctl))
+	CONTAINER_TOOL := nerdctl
+endif
+export CONTAINER_TOOL
 
 # Allow a custom docker-compose project name
 DC_PROJECT := $(or $(DC_PROJECT),$(shell (. .env; echo $${DC_PROJECT})))
@@ -54,6 +73,9 @@ endif
 # Use `xargs --no-run-if-empty` flag, if supported
 XARGS := xargs $(shell xargs --no-run-if-empty </dev/null 2>/dev/null && echo --no-run-if-empty)
 
+# By default, start-db-nowait runs its normal Docker Compose startup.
+SKIP_START_DB_NOWAIT ?= no
+
 # If running in the test mode, compare files rather than copy them
 TEST_MODE?=no
 ifeq ($(TEST_MODE),yes)
@@ -66,6 +88,16 @@ endif
 
 # Set OpenMapTiles host
 export OMT_HOST := http://$(firstword $(subst :, ,$(subst tcp://,,$(DOCKER_HOST))) localhost)
+
+ARM64_PLATFORM ?= linux/arm64
+OPENMAPTILES_TOOLS_DEFAULT_SRC_DIR := build/openmaptiles-tools-src
+OPENMAPTILES_TOOLS_LOCAL_SRC_DIR := ../openmaptiles-tools
+OPENMAPTILES_TOOLS_SRC_DIR ?= $(if $(wildcard $(OPENMAPTILES_TOOLS_LOCAL_SRC_DIR)/.git),$(OPENMAPTILES_TOOLS_LOCAL_SRC_DIR),$(OPENMAPTILES_TOOLS_DEFAULT_SRC_DIR))
+OPENMAPTILES_TOOLS_GIT_REF ?= $(OPENMAPTILES_TOOLS_GIT_REF_DEFAULT)
+LOCAL_OPENMAPTILES_TOOLS_IMAGE ?= local/openmaptiles-tools
+LOCAL_IMPORT_DATA_IMAGE ?= local/import-data
+LOCAL_GENERATE_VECTORTILES_IMAGE ?= local/generate-vectortiles
+BUILD_LEGACY_GENERATE_VECTORTILES ?= yes
 
 # This defines an easy $(newline) value to act as a "\n". Make sure to keep exactly two empty lines after newline.
 define newline
@@ -193,6 +225,9 @@ Hints for designers:
 Hints for developers:
   make                                 # build source code
   make bash                            # start openmaptiles-tools /bin/bash terminal
+	make build-native-arm64-images       # build local linux/arm64 images from openmaptiles-tools source
+	make build-native-arm64-images BUILD_LEGACY_GENERATE_VECTORTILES=yes # also build legacy generate-vectortiles image
+	make show-native-arm64-env           # print .env overrides to activate local arm64 images
   make generate-bbox-file              # compute bounding box of a data file and store it in a file
   make generate-devdoc                 # generate devdoc including graphs for all layers [./layers/...]
   make generate-qa                     # statistics for a given layer's field
@@ -271,6 +306,45 @@ init-dirs:
 	@mkdir -p cache
 	@ ! ($(DOCKER_COMPOSE) 2>/dev/null run $(DC_OPTS) openmaptiles-tools df --output=fstype /tileset| grep -q 9p) < /dev/null || ($(win_fs_error))
 
+.PHONY: prepare-native-tools-src
+prepare-native-tools-src: init-dirs
+	@if [ ! -d "$(OPENMAPTILES_TOOLS_SRC_DIR)/.git" ]; then \
+		git clone --branch "$(OPENMAPTILES_TOOLS_GIT_REF)" --depth 1 https://github.com/openmaptiles/openmaptiles-tools.git "$(OPENMAPTILES_TOOLS_SRC_DIR)"; \
+	elif [ "$(OPENMAPTILES_TOOLS_SRC_DIR)" != "$(OPENMAPTILES_TOOLS_DEFAULT_SRC_DIR)" ]; then \
+		echo "Using local openmaptiles-tools repo at $(OPENMAPTILES_TOOLS_SRC_DIR) (skip fetch/checkout)."; \
+	else \
+		git -C "$(OPENMAPTILES_TOOLS_SRC_DIR)" fetch --tags --depth 1 origin; \
+		git -C "$(OPENMAPTILES_TOOLS_SRC_DIR)" checkout --force "$(OPENMAPTILES_TOOLS_GIT_REF)"; \
+	fi
+
+.PHONY: build-native-arm64-images
+build-native-arm64-images: prepare-native-tools-src
+	$(CONTAINER_BUILD_COMMAND) --platform=$(ARM64_PLATFORM) \
+		--tag "$(LOCAL_OPENMAPTILES_TOOLS_IMAGE):$(TOOLS_VERSION)" \
+		"$(OPENMAPTILES_TOOLS_SRC_DIR)"
+	$(CONTAINER_BUILD_COMMAND) --platform=$(ARM64_PLATFORM) \
+		--tag "$(LOCAL_IMPORT_DATA_IMAGE):$(TOOLS_VERSION)" \
+		"$(OPENMAPTILES_TOOLS_SRC_DIR)/docker/import-data"
+	@if [ "$(BUILD_LEGACY_GENERATE_VECTORTILES)" = "yes" ]; then \
+	$(CONTAINER_BUILD_COMMAND) --platform=$(ARM64_PLATFORM) \
+		--tag "$(LOCAL_GENERATE_VECTORTILES_IMAGE):$(TOOLS_VERSION)" \
+		"$(OPENMAPTILES_TOOLS_SRC_DIR)/docker/generate-vectortiles"; \
+	else \
+		echo "Skipping legacy generate-vectortiles arm64 image build (BUILD_LEGACY_GENERATE_VECTORTILES=$(BUILD_LEGACY_GENERATE_VECTORTILES))."; \
+		echo "This is usually fine when using generate-tiles-pg (recommended)."; \
+	fi
+
+.PHONY: show-native-arm64-env
+show-native-arm64-env:
+	@echo "Add these lines to .env to use locally built linux/arm64 images:"
+	@echo "OPENMAPTILES_TOOLS_IMAGE=$(LOCAL_OPENMAPTILES_TOOLS_IMAGE)"
+	@echo "IMPORT_DATA_IMAGE=$(LOCAL_IMPORT_DATA_IMAGE)"
+	@if [ "$(BUILD_LEGACY_GENERATE_VECTORTILES)" = "yes" ]; then \
+		echo "GENERATE_VECTORTILES_IMAGE=$(LOCAL_GENERATE_VECTORTILES_IMAGE)"; \
+	else \
+		echo "# Leave GENERATE_VECTORTILES_IMAGE unset unless you built the legacy image"; \
+	fi
+
 build/openmaptiles.tm2source/data.yml: init-dirs
 ifeq (,$(wildcard build/openmaptiles.tm2source/data.yml))
 	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools bash -c \
@@ -327,14 +401,18 @@ DOCKER_PROJECT = $(shell echo $(DC_PROJECT) | tr A-Z a-z | tr -cd '[:alnum:]')
 destroy-db:
 	$(DOCKER_COMPOSE) down -v --remove-orphans
 	$(DOCKER_COMPOSE) rm -fv
-	docker volume ls -q -f "name=^$(DOCKER_PROJECT)_" | $(XARGS) docker volume rm
+	$(CONTAINER_TOOL) volume ls -q -f "name=^$(DOCKER_PROJECT)_" | $(XARGS) $(CONTAINER_TOOL) volume rm
 	rm -rf cache
 	mkdir cache
 
 .PHONY: start-db-nowait
 start-db-nowait: init-dirs
-	@echo "Starting postgres docker compose target using $${POSTGIS_IMAGE:-default} image (no recreate if exists)" && \
-	$(DOCKER_COMPOSE) up --no-recreate -d postgres
+	@if [ "$(SKIP_START_DB_NOWAIT)" = "yes" ]; then \
+		echo "Skipping start-db-nowait (SKIP_START_DB_NOWAIT=$(SKIP_START_DB_NOWAIT))"; \
+	else \
+		echo "Starting postgres docker compose target using $${POSTGIS_IMAGE:-default} image (no recreate if exists)" && \
+		$(DOCKER_COMPOSE) up --no-recreate -d postgres; \
+	fi
 
 .PHONY: start-db
 start-db: start-db-nowait
@@ -451,9 +529,7 @@ import-data: start-db
 
 .PHONY: import-sql
 import-sql: all start-db-nowait
-	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
-    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
-    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
+	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql'
 
 .PHONY: generate-tiles
 generate-tiles: all start-db
@@ -606,7 +682,7 @@ analyze-db: init-dirs
 
 .PHONY: list-docker-images
 list-docker-images:
-	docker images | grep openmaptiles
+	$(CONTAINER_TOOL) images | grep openmaptiles
 
 .PHONY: refresh-docker-images
 refresh-docker-images: init-dirs
@@ -615,28 +691,28 @@ ifneq ($(NO_REFRESH),)
 else
 	@echo ""
 	@echo "Refreshing docker images... Use NO_REFRESH=1 to skip."
-ifneq ($(USE_PRELOADED_IMAGE),)
-	POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
-		$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres
-else
-	$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data
-endif
+	ifneq ($(USE_PRELOADED_IMAGE),)
+		POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
+			$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres
+	else
+		$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data
+	endif
 endif
 
 .PHONY: remove-docker-images
 remove-docker-images:
 	@echo "Deleting all openmaptiles related docker image(s)..."
 	@$(DOCKER_COMPOSE) down
-	@docker images "openmaptiles/*" -q                | $(XARGS) docker rmi -f
-	@docker images "maputnik/editor" -q               | $(XARGS) docker rmi -f
-	@docker images "maptiler/tileserver-gl" -q        | $(XARGS) docker rmi -f
+	@$(CONTAINER_TOOL) images "openmaptiles/*" -q                | $(XARGS) $(CONTAINER_TOOL) rmi -f
+	@$(CONTAINER_TOOL) images "maputnik/editor" -q               | $(XARGS) $(CONTAINER_TOOL) rmi -f
+	@$(CONTAINER_TOOL) images "maptiler/tileserver-gl" -q        | $(XARGS) $(CONTAINER_TOOL) rmi -f
 
 .PHONY: clean-unnecessary-docker
 clean-unnecessary-docker:
 	@echo "Deleting unnecessary container(s)..."
-	@docker ps -a -q --filter "status=exited" | $(XARGS) docker rm
+	@$(CONTAINER_TOOL) ps -a -q --filter "status=exited" | $(XARGS) $(CONTAINER_TOOL) rm
 	@echo "Deleting unnecessary image(s)..."
-	@docker images | awk -F" " '/<none>/{print $$3}' | $(XARGS) docker rmi
+	@$(CONTAINER_TOOL) images | awk -F" " '/<none>/{print $$3}' | $(XARGS) $(CONTAINER_TOOL) rmi
 
 .PHONY: test-perf-null
 test-perf-null: init-dirs
@@ -682,8 +758,8 @@ test-sql: clean refresh-docker-images destroy-db start-db-nowait build/import-te
 
 	@echo "Apply OpenMapTiles SQL schema to test data @ Zoom 14..."
 	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
-    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
-    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
+	    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
+	    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
 
 	@echo "Test SQL output for Import Test Data"
 	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-import.sql' 2>&1 | \

@@ -83,6 +83,9 @@ or use the provided `quickstart.sh` script to automatically download and import 
 ./quickstart.sh <area>
 ```
 
+### DB setup quickstart
+If you only want to setup the database, use `setup_db.sh`. It is a very simple script that does the manual steps otherwise required below. The `quickstart.sh` sets up the entire openmaptiles stack including tile servers and so on, which is a lot more complex.
+
 ### Prepare the Database
 
 Now start up the database container.
@@ -135,9 +138,9 @@ make
 make import-sql
 ```
 
-Each time you make a modification that adds a new feature to vector tiles e.g. adding new OSM tags, modify the layer 
+Each time you make a modification that adds a new feature to vector tiles e.g. adding new OSM tags, modify the layer
 style snippet by adding new style layer so the changes are propagated visually into the style.
-All new style layers must have the `order` value which determines the order or rendering in the map style. 
+All new style layers must have the `order` value which determines the order or rendering in the map style.
 After the layer style snippet is modified run:
 ```bash
 make build-style
@@ -162,7 +165,7 @@ make import-data            # Import external data from OpenStreetMapData, Natur
 make download area=albania  # download albania .osm.pbf file -- can be skipped if a .osm.pbf file already existing
 make import-osm             # import data into postgres
 make import-wikidata        # import Wikidata
-make import-sql             # create / import sql functions 
+make import-sql             # create / import sql functions
 make generate-bbox-file     # compute data bbox -- not needed for the whole planet or for downloaded area by `make download`
 make generate-tiles-pg      # generate tiles
 ```
