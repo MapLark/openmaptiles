@@ -97,7 +97,7 @@ OPENMAPTILES_TOOLS_GIT_REF ?= $(OPENMAPTILES_TOOLS_GIT_REF_DEFAULT)
 LOCAL_OPENMAPTILES_TOOLS_IMAGE ?= local/openmaptiles-tools
 LOCAL_IMPORT_DATA_IMAGE ?= local/import-data
 LOCAL_GENERATE_VECTORTILES_IMAGE ?= local/generate-vectortiles
-BUILD_LEGACY_GENERATE_VECTORTILES ?= no
+BUILD_LEGACY_GENERATE_VECTORTILES ?= yes
 
 # This defines an easy $(newline) value to act as a "\n". Make sure to keep exactly two empty lines after newline.
 define newline
