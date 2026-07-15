@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 tables:
   # etldoc: imposm3 -> osm_landcover_polygon
   landcover_polygon:

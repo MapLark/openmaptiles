@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 generalized_tables:
   # etldoc: osm_border_linestring -> osm_border_disp_linestring
   border_disp_linestring:

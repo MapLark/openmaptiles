@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 
 # imposm3 mapping file for https://github.com/osm2vectortiles/imposm3
 # Warning: this is not the official imposm3

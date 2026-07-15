@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 generalized_tables:
   # etldoc: osm_park_polygon_gen_z5 -> osm_park_polygon_gen_z4
   park_polygon_gen_z4:

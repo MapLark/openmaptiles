@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 generalized_tables:
   # etldoc: osm_water_polygon_gen_z7 -> osm_water_polygon_gen_z6
   water_polygon_gen_z6:

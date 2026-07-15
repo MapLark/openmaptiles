@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 tunnel_field: &tunnel
   key: tunnel
   name: is_tunnel

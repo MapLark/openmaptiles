@@ -1,3 +1,6 @@
+tags:
+  load_all: true
+
 generalized_tables:
 # etldoc: osm_railway_linestring_gen_z9 -> osm_railway_linestring_gen_z8
   railway_linestring_gen_z8:
