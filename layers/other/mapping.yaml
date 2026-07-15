@@ -1,0 +1,207 @@
+tags:
+  load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
+
+def_other_mapping: &other_mapping
+  amenity:
+    - animal_boarding
+    - animal_shelter
+    - archive
+    - bench
+    - boat_sharing
+    - bureau_de_change
+    - car_wash
+    - clock
+    - conference_centre
+    - crematorium
+    - dive_centre
+    - fountain
+    - game_feeding
+    - give_box
+    - grit_bin
+    - money_transfer
+    - mortuary
+    - photo_booth
+    - public_bookcase
+    - ranger_station
+    - shower
+    - smoking_area
+    - vending_machine
+    - waste_disposal
+    - waste_transfer_station
+    - water_point
+    - watering_place
+  emergency:
+    - access_point
+    - assembly_point
+    - defibrillator
+    - dry_riser_inlet
+    - fire_alarm_box
+    - fire_extinguisher
+    - fire_hose
+    - fire_hydrant
+    - landing_site
+    - life_ring
+    - lifeguard_platform
+    - lifeguard_tower
+    - mountain_rescue
+    - phone
+    - siren
+    - water_tank
+  power:
+    - cable_distribution_cabinet
+    - compensator
+    - converter
+    - generator
+    - line
+    - minor_line
+    - plant
+    - pole
+    - substation
+    - switch
+    - terminal
+    - tower
+    - transformer
+  natural:
+    - bare_rock
+    - cave_entrance
+    - fell
+    - heath
+    - hot_spring
+    - mud
+    - ridge
+    - scree
+    - shingle
+    - shrub
+    - sinkhole
+    - spring
+    - stone
+    - termite_mound
+    - tree
+  shop:
+    - agrarian
+    - candles
+    - doors
+    - energy
+    - gas
+    - glaziery
+    - pyrotechnics
+    - radiotechnics
+    - security
+    - trade
+    - truck
+    - vacuum_cleaner
+    - variety_store
+    - water
+  tourism:
+    - apartment
+    - artwork
+    - caravan_site
+    - chalet
+    - information
+    - picnic_site
+    - viewpoint
+    - wilderness_hut
+  leisure:
+    - common
+    - firepit
+    - fishing
+    - horse_riding
+    - nature_reserve
+    - picnic_table
+    - slipway
+    - track
+  office:
+    - airline
+    - camp
+    - customs
+    - farming
+    - investment
+    - laboratory
+    - match_making
+    - recording
+    - visa
+  man_made:
+    - beacon
+    - chimney
+    - communications_tower
+    - crane
+    - cross
+    - mast
+    - mineshaft
+    - observatory
+    - petroleum_well
+    - pipeline
+    - survey_point
+    - tower
+    - water_tower
+  # Intentionally excluded for planet-scale imports due to very high volume:
+  # highway, landuse, waterway
+  railway:
+    - abandoned
+    - buffer_stop
+    - crossing
+    - derail
+    - disused
+    - level_crossing
+    - milestone
+    - platform
+    - rail
+    - signal
+    - switch
+    - turntable
+  route:
+    - bicycle
+    - canoe
+    - ferry
+    - foot
+    - hiking
+    - horse
+    - mtb
+    - running
+    - ski
+  barrier:
+    - block
+    - chain
+    - city_wall
+    - ditch
+    - embankment
+    - guard_rail
+    - handrail
+    - hedge
+    - kerb
+    - rope
+    - wall
+  aeroway:
+    - gate
+    - holding_position
+    - navigationaid
+    - parking_position
+    - runway
+    - taxilane
+    - taxiway
+
+tables:
+  other_raw:
+    type: geometry
+    columns:
+      - name: osm_id
+        type: id
+      - name: geometry
+        type: geometry
+      - name: tags
+        type: hstore_tags
+      - name: mapping_key
+        type: mapping_key
+      - name: mapping_value
+        type: mapping_value
+    type_mappings:
+      points:
+        <<: *other_mapping
+      linestrings:
+        <<: *other_mapping
+      polygons:
+        <<: *other_mapping

@@ -195,7 +195,7 @@ BEGIN
   IF cnt <> 1 THEN
     INSERT INTO omt_test_failures VALUES(600, 'import', 'osm_poi_point parcel_locker with name like "OpenMapTiles Parcel Locker PL00%" expected 1, got ' || cnt);
   END IF;
-  
+
   -- verify that charging stations are imported with correct name which can come from tags like brand or operator and can contain ref
   SELECT COUNT(*) INTO cnt FROM osm_poi_point
     WHERE subclass = 'charging_station'
@@ -208,6 +208,50 @@ BEGIN
       AND tags->'name' = 'OpenMapTiles Charging Station Brand';
   IF cnt <> 1 THEN
     INSERT INTO omt_test_failures VALUES(600, 'import', 'osm_poi_polygon charging_station with name "OpenMapTiles Charging Station Brand" expected 1, got ' || cnt);
+  END IF;
+
+  -- Test 700
+  SELECT COUNT(*) INTO cnt FROM osm_other_features;
+  IF cnt < 4 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features expected at least 4, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt FROM osm_other_features
+    WHERE class = 'amenity' AND subclass = 'bench';
+  IF cnt <> 1 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features bench class/subclass expected 1, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt FROM osm_other_features
+    WHERE class = 'power' AND subclass = 'substation';
+  IF cnt <> 1 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features substation class/subclass expected 1, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt FROM osm_other_features
+    WHERE class = 'natural' AND subclass = 'tree';
+  IF cnt <> 1 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features tree class/subclass expected 1, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt FROM osm_other_features
+    WHERE name = 'OpenMapTiles Carpenter';
+  IF cnt <> 0 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features should exclude non-mapped craft example, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt
+    FROM osm_other_features o
+    JOIN osm_poi_point p ON o.osm_id = p.osm_id AND ST_GeometryType(o.geometry) = ST_GeometryType(p.geometry);
+  IF cnt <> 0 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features should not overlap osm_poi_point, got ' || cnt);
+  END IF;
+
+  SELECT COUNT(*) INTO cnt
+    FROM osm_other_features o
+    JOIN osm_poi_polygon p ON o.osm_id = p.osm_id AND ST_GeometryType(o.geometry) = ST_GeometryType(p.geometry);
+  IF cnt <> 0 THEN
+    INSERT INTO omt_test_failures VALUES(700, 'import', 'osm_other_features should not overlap osm_poi_polygon, got ' || cnt);
   END IF;
 
 END;

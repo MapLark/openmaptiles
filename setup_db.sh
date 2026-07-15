@@ -48,6 +48,11 @@ echo "make import-osm area=$area"
 make import-osm area="$area"
 
 echo "\n\n"
+echo "Importing Wikidata"
+echo "make import-wikidata"
+make import-wikidata
+
+echo "\n\n"
 echo "Importing SQL functions, views, etc"
 echo "make import-sql"
 make import-sql

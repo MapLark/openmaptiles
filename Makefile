@@ -47,6 +47,14 @@ else
   $(info Using docker compose V1 (docker-compose))
 endif
 
+ifneq ($(filter nerdctl,$(firstword $(DOCKER_COMPOSE_COMMAND))),)
+	DOCKER_COMPOSE_PULL_FLAGS :=
+  DOCKER_COMPOSE_NO_TTY_FLAG := -T
+else
+	DOCKER_COMPOSE_PULL_FLAGS := --ignore-pull-failures
+  DOCKER_COMPOSE_NO_TTY_FLAG :=
+endif
+
 # Use nerdctl when available for direct container engine commands unless user overrides.
 CONTAINER_TOOL ?= docker
 ifneq (, $(shell which nerdctl))
@@ -89,6 +97,7 @@ endif
 # Set OpenMapTiles host
 export OMT_HOST := http://$(firstword $(subst :, ,$(subst tcp://,,$(DOCKER_HOST))) localhost)
 
+# Arm64 build config
 ARM64_PLATFORM ?= linux/arm64
 OPENMAPTILES_TOOLS_DEFAULT_SRC_DIR := build/openmaptiles-tools-src
 OPENMAPTILES_TOOLS_LOCAL_SRC_DIR := ../openmaptiles-tools
@@ -98,6 +107,11 @@ LOCAL_OPENMAPTILES_TOOLS_IMAGE ?= local/openmaptiles-tools
 LOCAL_IMPORT_DATA_IMAGE ?= local/import-data
 LOCAL_GENERATE_VECTORTILES_IMAGE ?= local/generate-vectortiles
 BUILD_LEGACY_GENERATE_VECTORTILES ?= yes
+
+# Image configuration - read from .env if set, otherwise use upstream defaults
+OPENMAPTILES_TOOLS_IMAGE ?= $(shell (. .env; echo $${OPENMAPTILES_TOOLS_IMAGE}))
+IMPORT_DATA_IMAGE ?= $(shell (. .env; echo $${IMPORT_DATA_IMAGE}))
+GENERATE_VECTORTILES_IMAGE ?= $(shell (. .env; echo $${GENERATE_VECTORTILES_IMAGE}))
 
 # This defines an easy $(newline) value to act as a "\n". Make sure to keep exactly two empty lines after newline.
 define newline
@@ -226,7 +240,6 @@ Hints for developers:
   make                                 # build source code
   make bash                            # start openmaptiles-tools /bin/bash terminal
 	make build-native-arm64-images       # build local linux/arm64 images from openmaptiles-tools source
-	make build-native-arm64-images BUILD_LEGACY_GENERATE_VECTORTILES=yes # also build legacy generate-vectortiles image
 	make show-native-arm64-env           # print .env overrides to activate local arm64 images
   make generate-bbox-file              # compute bounding box of a data file and store it in a file
   make generate-devdoc                 # generate devdoc including graphs for all layers [./layers/...]
@@ -531,6 +544,10 @@ import-data: start-db
 import-sql: all start-db-nowait
 	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql'
 
+.PHONY: sync-other-mapping-values
+sync-other-mapping-values:
+	python3 ./tools/sync-other-mapping-values.py
+
 .PHONY: generate-tiles
 generate-tiles: all start-db
 	@echo "WARNING: This Mapnik-based method of tile generation is obsolete. Use generate-tiles-pg instead."
@@ -686,17 +703,21 @@ list-docker-images:
 
 .PHONY: refresh-docker-images
 refresh-docker-images: init-dirs
-ifneq ($(NO_REFRESH),)
-	@echo "Skipping docker image refresh"
+ifeq ($(NO_REFRESH),)
+	@if echo "$(OPENMAPTILES_TOOLS_IMAGE)" | grep -q "^local/"; then \
+		echo "Using local images, skipping pull."; \
+	else \
+		echo ""; \
+		echo "Refreshing docker images... Use NO_REFRESH=1 to skip."; \
+		if [ -n "$(USE_PRELOADED_IMAGE)" ]; then \
+			POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
+				$(DOCKER_COMPOSE_COMMAND) pull $(DOCKER_COMPOSE_PULL_FLAGS) $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres; \
+		else \
+			$(DOCKER_COMPOSE_COMMAND) pull $(DOCKER_COMPOSE_PULL_FLAGS) $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data; \
+		fi; \
+	fi
 else
-	@echo ""
-	@echo "Refreshing docker images... Use NO_REFRESH=1 to skip."
-	ifneq ($(USE_PRELOADED_IMAGE),)
-		POSTGIS_IMAGE=openmaptiles/postgis-preloaded \
-			$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres
-	else
-		$(DOCKER_COMPOSE_COMMAND) pull --ignore-pull-failures $(QUIET_FLAG) openmaptiles-tools generate-vectortiles postgres import-data
-	endif
+	@echo "Skipping docker image refresh"
 endif
 
 .PHONY: remove-docker-images
@@ -757,12 +778,12 @@ test-sql: clean refresh-docker-images destroy-db start-db-nowait build/import-te
 	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) import-data
 
 	@echo "Apply OpenMapTiles SQL schema to test data @ Zoom 14..."
-	$(DOCKER_COMPOSE) run $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
+	$(DOCKER_COMPOSE) run $(DOCKER_COMPOSE_NO_TTY_FLAG) $(DC_OPTS) openmaptiles-tools sh -c 'pgwait && import-sql' | \
 	    	awk -v s=": WARNING:" '1{print; fflush()} $$0~s{print "\n*** WARNING detected, aborting"; exit(1)}' | \
 	    	awk '1{print; fflush()} $$0~".*ERROR" {txt=$$0} END{ if(txt){print "\n*** ERROR detected, aborting:"; print txt; exit(1)} }'
 
 	@echo "Test SQL output for Import Test Data"
-	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-import.sql' 2>&1 | \
+	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DOCKER_COMPOSE_NO_TTY_FLAG) $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-import.sql' 2>&1 | \
 		awk -v s="ERROR:" '1{print; fflush()} $$0~s{print "*** ERROR detected, aborting"; exit(1)}' || (echo ""; echo "=== IMPORT TEST FAILURES ==="; $(MAKE) show-test-failures; exit 1)
 
 	@echo "Run UPDATE process on test data..."
@@ -770,7 +791,7 @@ test-sql: clean refresh-docker-images destroy-db start-db-nowait build/import-te
 	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && import-diff'
 
 	@echo "Test SQL output for Update Test Data"
-	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-update.sql' 2>&1 | \
+	$(DOCKER_COMPOSE) $(DC_CONFIG_CACHE) run $(DOCKER_COMPOSE_NO_TTY_FLAG) $(DC_OPTS_CACHE) openmaptiles-tools sh -c 'pgwait && psql.sh < tests/test-post-update.sql' 2>&1 | \
 		awk -v s="ERROR:" '1{print; fflush()} $$0~s{print "*** ERROR detected, aborting"; exit(1)}' || (echo ""; echo "=== UPDATE TEST FAILURES ==="; $(MAKE) show-test-failures; exit 1)
 
 .PHONY: show-test-failures
