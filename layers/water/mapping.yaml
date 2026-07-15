@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 generalized_tables:
   # etldoc: osm_water_polygon_gen_z7 -> osm_water_polygon_gen_z6

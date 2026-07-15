@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 #generalized_tables:
 #  # etldoc: imposm3 -> osm_building_polygon_gen1

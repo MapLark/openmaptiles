@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 generalized_tables:
 # etldoc: osm_railway_linestring_gen_z9 -> osm_railway_linestring_gen_z8

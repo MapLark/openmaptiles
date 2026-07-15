@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 name_field: &name
   name: name

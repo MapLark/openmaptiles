@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 
 # imposm3 mapping file for https://github.com/osm2vectortiles/imposm3

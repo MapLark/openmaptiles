@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 generalized_tables:
   # etldoc: osm_park_polygon_gen_z5 -> osm_park_polygon_gen_z4
@@ -121,4 +125,3 @@ tables:
       - archaeological_site
       - battlefield
       - district
-      

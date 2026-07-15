@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 tunnel_field: &tunnel
   key: tunnel
@@ -55,7 +59,7 @@ tables:
     - name: member
       type: member_id
     - name: role
-      type: member_role 
+      type: member_role
     - name: geometry
       type: geometry
     - key: waterway

@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 tables:
   # etldoc: imposm3 -> osm_landcover_polygon

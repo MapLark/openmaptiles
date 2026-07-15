@@ -1,5 +1,9 @@
 tags:
   load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
 
 generalized_tables:
   # etldoc: osm_border_linestring -> osm_border_disp_linestring
@@ -103,8 +107,8 @@ tables:
       name: disputed_by
       type: string
       from_member: true
-    - key: dispute 
-      name: dispute 
+    - key: dispute
+      name: dispute
       type: bool
       from_member: true
     - key: disputed
