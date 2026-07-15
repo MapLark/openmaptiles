@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="Manual">
+  <node id="700001" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.0" lon="-81.0">
+    <tag k="amenity" v="bench"/>
+    <tag k="name" v="OpenMapTiles Bench"/>
+  </node>
+  <node id="700002" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.01" lon="-81.01">
+    <tag k="amenity" v="vending_machine"/>
+    <tag k="operator" v="OpenMapTiles Vending"/>
+  </node>
+  <node id="700003" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.02" lon="-81.02">
+    <tag k="power" v="substation"/>
+  </node>
+  <node id="700004" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.03" lon="-81.03">
+    <tag k="natural" v="tree"/>
+  </node>
+  <node id="700005" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.04" lon="-81.04">
+    <tag k="emergency" v="defibrillator"/>
+  </node>
+  <node id="700006" visible="true" timestamp="2019-01-01T00:00:00Z" version="1" lat="35.05" lon="-81.05">
+    <tag k="craft" v="carpenter"/>
+    <tag k="name" v="OpenMapTiles Carpenter"/>
+  </node>
+</osm>

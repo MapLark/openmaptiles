@@ -1,3 +1,10 @@
+tags:
+  load_all: true
+  exclude:
+    - source
+    - note
+    - fixme
+
 tables:
 
   # etldoc: imposm3 -> osm_peak_point
